@@ -60,7 +60,9 @@ class EventWizardController extends Controller
         abort_if(empty($wizard['info']), 404);
 
         $user = Auth::user();
-        abort_unless($user instanceof User, 401);
+        if (! ($user instanceof User)) {
+            abort(401);
+        }
 
         $event = $user->events()->create(EventController::toAttributes($wizard['info']));
         foreach ($wizard['speakers'] ?? [] as $s) {
