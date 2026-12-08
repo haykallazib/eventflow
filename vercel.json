@@ -13,8 +13,12 @@
       "dest": "/build/$1"
     },
     {
-      "src": "/(css|js|images|favicon\\.ico|robots\\.txt)(.*)",
-      "dest": "/$1$2"
+      "src": "/images/(.*)",
+      "dest": "/images/$1"
+    },
+    {
+      "src": "/(favicon\\.ico|robots\\.txt)",
+      "dest": "/$1"
     },
     {
       "src": "/(.*)",
