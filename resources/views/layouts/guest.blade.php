@@ -36,7 +36,7 @@
     <div class="col" style="max-width:420px;gap:16px;align-items:flex-start">
       <span class="chip ai"><i data-lucide="sparkles" class="i"></i></span>
       <div class="t32">{{ __('Rundown dan naskah acara, tersusun otomatis.') }}</div>
-      <p class="t16 muted">{{ __('Isi data acara sekali, EventFlow menyusun rundown dan membantu menulis sambutan, pidato, naskah MC, dan doa.') }}</p>
+      <p class="t16 muted">{{ __('Isi data acara sekali, EventFlow menyusun rundown dan membantu menulis sambutan, naskah MC, dan doa.') }}</p>
     </div>
   </div>
 </div>

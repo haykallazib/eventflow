@@ -16,7 +16,12 @@
     @if(isset($scripts[$k]))
       <article class="card pad col" style="gap:14px;background:var(--surface)">
         <div class="row sp"><div class="t18">{{ __($label) }}</div><a class="btn btn-s" href="{{ route('export.pdf.section', [$event, $k]) }}"><i data-lucide="download" class="i"></i> {{ __('Unduh PDF') }}</a></div>
-        <div class="pre" style="font-size:15px;line-height:1.8;text-align:justify;white-space:pre-wrap">{{ $scripts[$k]->content }}</div>
+        @php $prayerSections = $k === 'doa' ? \App\Models\Script::parsePrayerSections($scripts[$k]->content) : null; @endphp
+        @if($prayerSections)
+          @include('export._prayer-sections', ['sections' => $prayerSections])
+        @else
+          <div class="pre" style="font-size:15px;line-height:1.8;text-align:justify;white-space:pre-wrap">{{ $scripts[$k]->content }}</div>
+        @endif
       </article>
     @endif
   @empty @endforelse

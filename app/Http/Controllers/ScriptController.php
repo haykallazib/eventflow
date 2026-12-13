@@ -20,33 +20,29 @@ class ScriptController extends Controller
         Gate::authorize('manage', $event);
         abort_unless(array_key_exists($tab, Script::TYPES), 404);
         $script = $event->scripts()->where('type', $tab)->first();
+        $scriptContent = Script::cleanDraftContent($script?->content ?? '');
+        $prayerSections = $tab === 'doa'
+            ? Script::parsePrayerSections($scriptContent) ?? ['arabic' => '', 'latin' => '', 'meaning' => $scriptContent]
+            : [];
 
         return view('studio.show', [
             'event' => $event->load('sessions', 'speakers'),
             'tab' => $tab,
             'script' => $script,
-            'scriptContent' => Script::cleanDraftContent($script?->content ?? ''),
+            'scriptContent' => $scriptContent,
+            'prayerSections' => $prayerSections,
             'usesAi' => $ai->usesAi(),
-            'prayerReligions' => config('eventflow.prayer_religions'),
         ]);
     }
 
-    public function generate(Request $request, Event $event, ScriptGenerator $ai, string $tab): RedirectResponse
+    public function generate(Event $event, ScriptGenerator $ai, string $tab): RedirectResponse
     {
         Gate::authorize('manage', $event);
         abort_unless(array_key_exists($tab, Script::TYPES), 404);
-        $data = $tab === 'doa'
-            ? $request->validate([
-                'religion' => ['required', 'string', \Illuminate\Validation\Rule::in(array_keys(config('eventflow.prayer_religions')))],
-            ], [
-                'religion.required' => 'Pilih agama untuk membuat naskah doa.',
-                'religion.in' => 'Pilihan agama tidak tersedia.',
-            ])
-            : [];
         $event->load('sessions', 'speakers');
 
         try {
-            $text = $ai->generate($event, $tab, $data['religion'] ?? null);
+            $text = $ai->generate($event, $tab);
         } catch (Throwable $e) {
             report($e);
 
@@ -57,7 +53,7 @@ class ScriptController extends Controller
         $script = $event->scripts()->where('type', $tab)->first();
         $event->scripts()->updateOrCreate(
             ['type' => $tab],
-            ['content' => $text, 'is_ai' => true, 'version' => ($script?->version ?? 0) + 1],
+            ['content' => $text, 'is_ai' => $tab !== 'doa' && $ai->usesAi(), 'version' => ($script?->version ?? 0) + 1],
         );
 
         return redirect()->route('studio.show', [$event, $tab])->with('status', 'Naskah berhasil dibuat.');
@@ -70,7 +66,7 @@ class ScriptController extends Controller
         }
 
         if (! $exception instanceof RuntimeException
-            || ! preg_match('/Layanan AI tidak merespons \((\d{3})\)\./', $exception->getMessage(), $matches)) {
+            || ! preg_match('/Layanan AI tidak merespons \((\d{3})\)/', $exception->getMessage(), $matches)) {
             return 'Naskah gagal dibuat. Periksa koneksi atau kunci API, lalu coba lagi.';
         }
 
@@ -93,9 +89,23 @@ class ScriptController extends Controller
     {
         Gate::authorize('manage', $event);
         abort_unless(array_key_exists($tab, Script::TYPES), 404);
-        $data = $request->validate(['content' => ['required', 'string', 'max:20000']], ['content.required' => 'Naskah tidak boleh kosong.']);
-        $data['content'] = Script::cleanDraftContent($data['content']);
-        $event->scripts()->where('type', $tab)->firstOrFail()->update(['content' => $data['content'], 'is_ai' => false]);
+        if ($tab === 'doa') {
+            $sections = $request->validate([
+                'arabic' => ['required', 'string', 'max:20000'],
+                'latin' => ['required', 'string', 'max:20000'],
+                'meaning' => ['required', 'string', 'max:20000'],
+            ], [
+                'arabic.required' => 'Teks Arab tidak boleh kosong.',
+                'latin.required' => 'Teks Latin tidak boleh kosong.',
+                'meaning.required' => 'Artinya tidak boleh kosong.',
+            ]);
+            $content = Script::formatPrayerSections($sections);
+        } else {
+            $data = $request->validate(['content' => ['required', 'string', 'max:20000']], ['content.required' => 'Naskah tidak boleh kosong.']);
+            $content = $data['content'];
+        }
+        $content = Script::cleanDraftContent($content);
+        $event->scripts()->where('type', $tab)->firstOrFail()->update(['content' => $content, 'is_ai' => false]);
 
         return redirect()->route('studio.show', [$event, $tab])->with('status', 'Naskah disimpan.');
     }

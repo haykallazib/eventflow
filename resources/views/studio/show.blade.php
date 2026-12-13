@@ -23,19 +23,15 @@
   <div class="card pad t14" style="background:var(--ai-soft);box-shadow:none">
     {{ __('Draf dibuat untuk setiap sesi Sambutan di rundown. Setiap sesi memiliki versi formal dan versi nonformal yang lebih hangat dan santai, tetapi tetap sopan.') }}
   </div>
-@elseif($tab === 'pidato')
-  <div class="card pad t14" style="background:var(--ai-soft);box-shadow:none">
-    {{ __('Draf dibuat untuk setiap sesi pemateri di rundown. Setiap sesi memiliki versi formal dan versi nonformal yang lebih hangat dan santai, tetapi tetap informatif.') }}
-  </div>
 @elseif($tab === 'doa')
   <div class="card pad t14" style="background:var(--ai-soft);box-shadow:none">
-    {{ __('Pilih agama sebelum membuat draf. Naskah doa akan dibuat lebih panjang dan disesuaikan dengan agama yang dipilih.') }}
+    {{ __('Naskah doa dibuat otomatis menyesuaikan data acara yang sedang aktif, tanpa perlu memilih agama.') }}
   </div>
 @endif
 
 <div id="studio">
   <div class="skel col card pad" style="gap:16px">
-    <div class="row b aic"><i data-lucide="sparkles" class="i"></i> {{ __('AI sedang menulis naskah...') }}</div>
+    <div class="row b aic"><i data-lucide="sparkles" class="i"></i> {{ $tab === 'doa' ? __('Naskah doa sedang disiapkan...') : __('AI sedang menulis naskah...') }}</div>
     <div class="pbar"><i style="width:60%"></i></div>
     <div class="sk ai" style="width:92%"></div><div class="sk ai" style="width:80%"></div><div class="sk ai" style="width:88%"></div><div class="sk ai" style="width:60%"></div>
   </div>
@@ -48,23 +44,31 @@
         <span class="t18">{{ __($types[$tab]) }}</span>
         <span class="row">@if($script->is_ai)<span class="badge ai"><i data-lucide="sparkles" class="i"></i>{{ __('Draf AI') }}</span>@else<span class="badge p">{{ __('Disunting') }}</span>@endif<span class="badge">v{{ $script->version }}</span></span>
       </div>
-      <textarea class="inp" name="content" rows="20" style="text-align:justify;line-height:1.8;font-size:15px;padding:18px;white-space:pre-wrap">{{ old('content', $scriptContent) }}</textarea>
-      @error('content')<div class="errtxt">{{ __($message) }}</div>@enderror
+      @if($tab === 'doa')
+        @foreach(['arabic' => ['Teks Arab', 'rtl', 'ar'], 'latin' => ['Latin', 'ltr', 'la'], 'meaning' => ['Artinya', 'ltr', 'id']] as $field => [$label, $direction, $language])
+          <div class="col" style="gap:8px">
+            <label class="lbl" for="prayer-{{ $field }}">{{ __($label) }}</label>
+            <textarea class="inp script-editor prayer-editor prayer-editor--{{ $field }}" id="prayer-{{ $field }}" name="{{ $field }}" rows="{{ $field === 'arabic' ? 5 : 6 }}" dir="{{ $direction }}" lang="{{ $language }}">{{ old($field, $prayerSections[$field] ?? '') }}</textarea>
+            @error($field)<div class="errtxt">{{ __($message) }}</div>@enderror
+          </div>
+        @endforeach
+      @else
+        <textarea class="inp script-editor" name="content" rows="20" dir="auto">{{ old('content', $scriptContent) }}</textarea>
+        @error('content')<div class="errtxt">{{ __($message) }}</div>@enderror
+      @endif
       <div class="row" style="justify-content:flex-end;flex-wrap:wrap">
-        <button type="button" class="btn btn-s" onclick="navigator.clipboard.writeText(this.form.content.value)"><i data-lucide="copy" class="i"></i> {{ __('Salin') }}</button>
+        <button type="button" class="btn btn-s" onclick="navigator.clipboard.writeText(Array.from(this.form.querySelectorAll('textarea')).map(function(field){return field.value;}).join('\n\n'))"><i data-lucide="copy" class="i"></i> {{ __('Salin') }}</button>
         <button class="btn btn-p">{{ __('Simpan') }}</button>
       </div>
     </form>
     <form method="post" action="{{ route('studio.generate', [$event, $tab]) }}" class="gen" style="margin-top:16px">@csrf
-      @if($tab === 'doa') @include('studio._religion') @endif
-      <button class="btn btn-aio"><i data-lucide="sparkles" class="i"></i> {{ __('Buat Ulang dengan AI') }}</button></form>
+      <button class="btn btn-aio"><i data-lucide="sparkles" class="i"></i> {{ $tab === 'doa' ? __('Buat Ulang Naskah Doa') : __('Buat Ulang dengan AI') }}</button></form>
   @else
     <div class="card empty">
       <span class="chip ai"><i data-lucide="sparkles" class="i"></i></span>
       <div class="t18">{{ __('Belum ada naskah') }} {{ __($types[$tab]) }}</div>
-      <p class="muted">{{ __('AI akan memakai data acara dan rundown Anda.') }}</p>
+      <p class="muted">{{ $tab === 'doa' ? __('Template doa akan menyesuaikan nama acara yang sedang aktif.') : __('AI akan memakai data acara dan rundown Anda.') }}</p>
       <form method="post" action="{{ route('studio.generate', [$event, $tab]) }}" class="gen">@csrf
-        @if($tab === 'doa') @include('studio._religion') @endif
         <button class="btn btn-ai btn-lg"><i data-lucide="sparkles" class="i"></i> {{ __('Buat Naskah dengan AI') }}</button></form>
     </div>
   @endif

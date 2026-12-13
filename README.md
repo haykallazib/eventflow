@@ -1,6 +1,6 @@
 # EventFlow (Laravel)
 
-Aplikasi web untuk panitia acara: membuat **rundown otomatis** (dengan baris **Ishoma** bila durasi > 4 jam) dan **naskah AI** (sambutan, pidato utama, naskah MC, doa), lalu mengekspornya ke PDF. Tampilan mengikuti mockup EventFlow (sidebar + konten di desktop, bilah tab bawah di mobile, toggle ID | EN).
+Aplikasi web untuk panitia acara: membuat **rundown otomatis** (dengan baris **Ishoma** bila durasi > 4 jam) dan **naskah AI** (sambutan, naskah MC, doa), lalu mengekspornya ke PDF. Tampilan mengikuti mockup EventFlow (sidebar + konten di desktop, bilah tab bawah di mobile, toggle ID | EN).
 
 Formulir acara mendukung fitur tambahan buatan pengguna; kegiatan tersebut otomatis dimasukkan ke rundown dan berbagi sisa durasi dengan sesi pemateri.
 
@@ -33,6 +33,8 @@ Buka http://localhost:8000 dan masuk dengan **demo / password123** (atau daftar 
 
 ### Naskah AI
 Isi `OPENROUTER_API_KEY` dan `OPENROUTER_MODEL` di `.env` untuk memakai layanan AI. Gunakan model ID yang tersedia di OpenRouter (format `provider/model`). Tanpa kunci, studio memakai templat bawaan (ada banner "Mode contoh"). Setelah mengubah `.env`, jalankan `php artisan config:clear`. Permintaan AI tidak dibatasi timeout oleh aplikasi; kecepatan tetap bergantung pada koneksi dan respons OpenRouter. Jika muncul HTTP 401, buat/gunakan API key OpenRouter yang aktif—aplikasi tidak dapat memperbaiki key yang ditolak server.
+
+Naskah doa selalu dibuat dari templat lokal dengan nama acara aktif, tanpa memanggil layanan AI atau memerlukan pilihan agama.
 
 ### Pengujian
 ```bash

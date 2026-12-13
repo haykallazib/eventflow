@@ -1,11 +1,24 @@
-cara membersihkan api_key dan modul untuk update
+Alur aman memperbarui konfigurasi OpenRouter (PowerShell)
 
-Remove-Item Env:OPENROUTER_MODEL, Env:OPENROUTER_FALLBACK_MODEL -ErrorAction SilentlyContinue
-php artisan config:clear
-php artisan tinker --execute="dump(config('services.openrouter'));"
-Get-ChildItem -Path "D:\eventflow" -Filter ".env*" -Recurse -ErrorAction SilentlyContinue | Select-Object FullName
+# Pastikan menjalankan perintah dari root proyek; Laravel membaca .env di sini.
+Set-Location 'D:\eventflow'
 
-Remove-Item Env:OPENROUTER_API_KEY -ErrorAction SilentlyContinue
-Get-ChildItem Env:OPENROUTER_API_KEY -ErrorAction SilentlyContinue
+# Hapus override yang hanya berlaku di terminal ini agar nilai .env yang dipakai.
+Remove-Item Env:OPENROUTER_API_KEY, Env:OPENROUTER_MODEL, Env:OPENROUTER_FALLBACK_MODEL -ErrorAction SilentlyContinue
+
+# Ubah .env lokal (jangan isi .env.example dan jangan commit/paste API key ke chat).
+notepad .env
+
+# Setelah menyimpan .env, hapus cache konfigurasi.
 php artisan config:clear
-php artisan tinker --execute="dump(config('services.openrouter'));"
+
+# Periksa apakah key terbaca tanpa pernah mencetak nilainya.
+php artisan tinker --execute="dump(['key_configured' => filled(config('services.openrouter.key')), 'model' => config('services.openrouter.model'), 'url' => config('services.openrouter.url')]);"
+
+# Restart proses server yang sedang berjalan (Ctrl+C), lalu jalankan kembali:
+php artisan serve
+
+# Jika halaman acara 404, pastikan ID-nya ada di database yang sedang dipakai.
+# Contoh: perintah berikut hanya mencetak true/false, bukan data acara.
+php artisan tinker --execute="dump(\App\Models\Event::whereKey(30)->exists());"
+# Gunakan tautan acara dari Dasbor jika hasilnya false.

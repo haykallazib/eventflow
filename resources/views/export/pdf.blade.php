@@ -11,6 +11,10 @@
   tr.ish td{background:#FEF3C7}
   .pb{page-break-before:always}
   .script{margin:0 0 12px;text-align:justify;line-height:1.8;overflow-wrap:break-word}
+  .prayer-label{font-size:9pt;font-weight:bold;color:#64748B;margin:10px 0 4px}
+  .prayer-text{margin:0 0 12px;white-space:pre-wrap;overflow-wrap:break-word}
+  .prayer-text--arabic{direction:rtl;text-align:right;line-height:2}
+  .prayer-text--latin,.prayer-text--meaning{direction:ltr;text-align:justify;line-height:1.75}
   .event-meta{margin:0 0 20px}
   .rundown-title{font-size:15pt;color:#4F46E5;margin:0 0 14px}
   .script-title{font-size:15pt;color:#4F46E5;margin:0 0 18px}
@@ -36,16 +40,30 @@
 @php $availableTypes = collect($types)->filter(fn ($label, $key) => isset($scripts[$key])); @endphp
 @foreach($availableTypes as $k => $label)
   <h2>{{ __($label) }}</h2>
-  @php $paragraphs = preg_split('/\R{2,}/u', trim($scripts[$k]->content)) ?: []; @endphp
-  @foreach($paragraphs as $paragraph)
-    <p class="script">{{ $paragraph }}</p>
-  @endforeach
+  @php
+    $prayerSections = $k === 'doa' ? \App\Models\Script::parsePrayerSections($scripts[$k]->content) : null;
+    $paragraphs = preg_split('/\R{2,}/u', trim($scripts[$k]->content)) ?: [];
+  @endphp
+  @if($prayerSections)
+    @include('export._prayer-sections', ['sections' => $prayerSections])
+  @else
+    @foreach($paragraphs as $paragraph)
+      <p class="script">{{ $paragraph }}</p>
+    @endforeach
+  @endif
   @if(!$loop->last)<div class="pb"></div>@endif
 @endforeach
 @elseif($section !== 'all' && $section !== 'rundown' && $script)
-@php $paragraphs = preg_split('/\R{2,}/u', trim($script->content)) ?: []; @endphp
-@foreach($paragraphs as $paragraph)
-  <p class="script">{{ $paragraph }}</p>
-@endforeach
+@php
+  $prayerSections = $section === 'doa' ? \App\Models\Script::parsePrayerSections($script->content) : null;
+  $paragraphs = preg_split('/\R{2,}/u', trim($script->content)) ?: [];
+@endphp
+@if($prayerSections)
+  @include('export._prayer-sections', ['sections' => $prayerSections])
+@else
+  @foreach($paragraphs as $paragraph)
+    <p class="script">{{ $paragraph }}</p>
+  @endforeach
+@endif
 @endif
 </body></html>

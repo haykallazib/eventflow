@@ -25,12 +25,4 @@ return [
         'doa' => 'Doa',
     ],
 
-    'prayer_religions' => [
-        'islam' => 'Islam',
-        'kristen' => 'Kristen (Protestan)',
-        'katolik' => 'Katolik',
-        'hindu' => 'Hindu',
-        'buddha' => 'Buddha',
-        'konghucu' => 'Konghucu',
-    ],
 ];

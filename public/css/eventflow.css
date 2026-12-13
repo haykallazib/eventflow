@@ -45,7 +45,7 @@ svg.i{width:20px;height:20px;flex:none;stroke:currentColor;fill:none;stroke-widt
 .col{display:flex;flex-direction:column;gap:8px}
 .grow{flex:1;min-width:0}
 .sp{justify-content:space-between}
-.app{display:flex;flex-wrap:wrap;width:100%;min-height:100vh;background:var(--bg)}
+.app{display:flex;flex-wrap:wrap;width:100%;min-height:100vh;min-height:100dvh;background:var(--bg)}
 .main{flex:999 1 560px;min-width:0;display:flex;flex-direction:column}
 .page{padding:24px;display:flex;flex-direction:column;gap:24px}
 
@@ -85,13 +85,18 @@ svg.i{width:20px;height:20px;flex:none;stroke:currentColor;fill:none;stroke-widt
 
 /* form */
 .lbl{display:block;font-size:12px;line-height:16px;font-weight:600;margin-bottom:8px}
-.religion-field{margin-bottom:8px}
-.religion-field select.inp{padding-right:28px}
 .inp{display:flex;align-items:center;gap:8px;height:48px;padding:0 16px;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);font-size:14px;line-height:20px;width:100%}
 .inp.sm{height:40px}
 .inp.focus{border-color:var(--primary);box-shadow:0 0 0 3px var(--primary-soft)}
 .inp .ph{color:var(--muted)}
 .inp svg.i{color:var(--muted)}
+.script-editor{display:block;align-items:initial;height:auto;min-height:320px;resize:vertical;padding:18px;white-space:pre-wrap;overflow-wrap:break-word;font:inherit;font-size:15px;line-height:1.75}
+.prayer-editor{min-height:9em}
+.prayer-editor--arabic,.prayer-text--arabic{direction:rtl;text-align:right;line-height:2}
+.prayer-editor--latin,.prayer-editor--meaning,.prayer-text--latin,.prayer-text--meaning{direction:ltr;text-align:justify;line-height:1.75}
+.prayer-text{white-space:pre-wrap;overflow-wrap:anywhere}
+.prayer-section{margin:0 0 18px}
+.prayer-label{font-size:12px;line-height:16px;font-weight:700;margin:0 0 8px;color:var(--muted)}
 .inp .end{margin-left:auto;display:flex}
 .hint{font-size:12px;line-height:16px;color:var(--muted);margin-top:8px}
 .seg{display:flex;gap:4px;padding:4px;border:1px solid var(--border);border-radius:var(--radius);background:var(--surface)}
@@ -219,11 +224,13 @@ textarea.inp{height:auto;min-height:120px;padding:12px 16px;line-height:24px;dis
 .empty{display:flex;flex-direction:column;align-items:center;gap:16px;text-align:center;padding:48px 24px}
 .stat-n{font-size:32px;line-height:40px;font-weight:700}
 @media(max-width:900px){
+  .app{min-height:100vh;min-height:100dvh}
+  .main{flex:1 1 100%;width:100%;min-height:100vh;min-height:100dvh}
   .side{display:none}
   .top{display:none}
   .mtop{display:flex}
-  .mtabs{display:grid;position:sticky;bottom:0;z-index:20}
-  .page{padding:16px;gap:16px}
+  .mtabs{display:grid;position:fixed;inset-inline:0;bottom:0;z-index:40;width:100%;height:calc(72px + env(safe-area-inset-bottom,0px));padding-bottom:env(safe-area-inset-bottom,0px);background:color-mix(in srgb,var(--surface) 88%,transparent);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
+  .page{padding:16px 16px calc(88px + env(safe-area-inset-bottom,0px));gap:16px}
   .g2,.g3,.g4{grid-template-columns:minmax(0,1fr)}
   .stepper .sl{display:none}
   .stepper .step.on .sl{display:block}

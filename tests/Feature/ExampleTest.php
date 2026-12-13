@@ -47,26 +47,29 @@ class ExampleTest extends TestCase
         $this->actingAs($user)
             ->from($studioUrl)
             ->get(route('lang', 'en'))
-            ->assertRedirect($studioUrl);
+            ->assertRedirect($studioUrl)
+            ->assertSessionHas('locale', 'en');
 
-        $this->get($studioUrl)
+        $this->withSession(['locale' => 'en'])
+            ->get($studioUrl)
             ->assertOk()
             ->assertSee('<html lang="en">', false)
             ->assertSee('AI Script Studio')
             ->assertSee('Prayer')
-            ->assertSee('Choose a religion before generating a draft.')
-            ->assertSee('Select a religion')
-            ->assertSee('Christian (Protestant)');
+            ->assertSee('The prayer script is generated automatically from the active event details; no religion selection is needed.')
+            ->assertDontSee('name="religion"', false);
 
         $this->from($studioUrl)
             ->get(route('lang', 'id'))
-            ->assertRedirect($studioUrl);
+            ->assertRedirect($studioUrl)
+            ->assertSessionHas('locale', 'id');
 
-        $this->get($studioUrl)
+        $this->withSession(['locale' => 'id'])
+            ->get($studioUrl)
             ->assertOk()
             ->assertSee('<html lang="id">', false)
             ->assertSee('Studio Naskah AI')
-            ->assertSee('Pilih agama sebelum membuat draf.');
+            ->assertSee('Naskah doa dibuat otomatis menyesuaikan data acara yang sedang aktif, tanpa perlu memilih agama.');
     }
 
     public function test_user_must_log_in_after_registering(): void
@@ -195,11 +198,12 @@ class ExampleTest extends TestCase
             'services.openrouter.key' => 'test-openrouter-key',
             'services.openrouter.model' => 'provider/test-model',
         ]);
-        Http::fake([
-            'https://openrouter.ai/api/v1/chat/completions' => Http::sequence()
-                ->push([], 401)
-                ->push([], 429),
-        ]);
+        $requestCount = 0;
+        Http::fake(function ($request, array $options) use (&$requestCount) {
+            $requestCount++;
+
+            return Http::response([], $requestCount === 1 ? 401 : 429);
+        });
 
         $user = User::create(['username' => 'panitia-ai-errors', 'password' => 'rahasia123']);
         $event = $user->events()->create([
@@ -312,19 +316,9 @@ class ExampleTest extends TestCase
         $this->assertStringNotContainsString('SAMBUTAN 3 —', $content);
     }
 
-    public function test_ai_presenter_drafts_follow_presenter_sessions_in_rundown(): void
+    public function test_presenter_script_feature_is_removed_from_the_studio(): void
     {
-        config([
-            'services.openrouter.key' => 'test-openrouter-key',
-            'services.openrouter.model' => 'provider/test-model',
-        ]);
-        Http::fake([
-            'https://openrouter.ai/api/v1/chat/completions' => Http::response([
-                'choices' => [['message' => ['content' => 'PEMATERI 1 — Topik A; PEMATERI 2 — Topik B']]],
-            ]),
-        ]);
-
-        $user = User::create(['username' => 'pemateri-ai', 'password' => 'rahasia123']);
+        $user = User::create(['username' => 'no-pemateri', 'password' => 'rahasia123']);
         $event = $user->events()->create([
             'name' => 'Seminar',
             'event_date' => '2026-12-01',
@@ -332,63 +326,21 @@ class ExampleTest extends TestCase
             'duration_minutes' => 360,
             'features' => [],
         ]);
-        $event->sessions()->createMany([
-            ['position' => 1, 'title' => 'Inovasi Pendidikan', 'type' => 'sesi', 'start_time' => '08:10', 'duration_minutes' => 30, 'pic' => 'Dr. Rina'],
-            ['position' => 2, 'title' => 'Sesi Tanya Jawab', 'type' => 'fitur', 'start_time' => '08:40', 'duration_minutes' => 20, 'pic' => 'Panitia'],
-            ['position' => 3, 'title' => 'Masa Depan AI', 'type' => 'sesi', 'start_time' => '09:00', 'duration_minutes' => 30, 'pic' => 'Prof. Budi'],
-        ]);
 
         $this->actingAs($user)
-            ->get(route('studio.show', [$event, 'pidato']))
+            ->get(route('studio.show', [$event, 'sambutan']))
             ->assertOk()
-            ->assertSee('Pemateri');
+            ->assertDontSee('Pemateri')
+            ->assertDontSee('id="pidato"', false);
 
-        $this->post(route('studio.generate', [$event, 'pidato']))
-            ->assertRedirect(route('studio.show', [$event, 'pidato']));
-
-        $this->assertDatabaseHas('scripts', [
-            'event_id' => $event->id,
-            'type' => 'pidato',
-            'content' => 'PEMATERI 1 — Topik A; PEMATERI 2 — Topik B',
-        ]);
-
-        Http::assertSent(fn ($request) => str_contains($request['messages'][1]['content'], 'Tulis tepat 2 naskah pemateri')
-            && str_contains($request['messages'][1]['content'], 'Inovasi Pendidikan | Pemateri: Dr. Rina')
-            && str_contains($request['messages'][1]['content'], 'Masa Depan AI | Pemateri: Prof. Budi')
-            && ! str_contains($request['messages'][1]['content'], 'Sesi Tanya Jawab'));
+        $this->get(route('studio.show', [$event, 'pidato']))->assertNotFound();
+        $this->post(route('studio.generate', [$event, 'pidato']))->assertNotFound();
+        $this->put(route('studio.update', [$event, 'pidato']), ['content' => 'Naskah'])->assertNotFound();
     }
 
-    public function test_presenter_template_writes_formal_and_nonformal_drafts_for_each_rundown_session(): void
+    public function test_doa_studio_has_no_religion_selection(): void
     {
-        config(['services.openrouter.key' => null]);
-
-        $user = User::create(['username' => 'pemateri-template', 'password' => 'rahasia123']);
-        $event = $user->events()->create([
-            'name' => 'Seminar',
-            'event_date' => '2026-12-01',
-            'start_time' => '08:00',
-            'duration_minutes' => 360,
-            'features' => [],
-        ]);
-        $event->sessions()->createMany([
-            ['position' => 1, 'title' => 'Inovasi Pendidikan', 'type' => 'sesi', 'start_time' => '08:10', 'duration_minutes' => 30, 'pic' => 'Dr. Rina'],
-            ['position' => 2, 'title' => 'Masa Depan AI', 'type' => 'sesi', 'start_time' => '09:00', 'duration_minutes' => 30, 'pic' => 'Prof. Budi'],
-        ]);
-
-        $this->actingAs($user)
-            ->post(route('studio.generate', [$event, 'pidato']))
-            ->assertRedirect(route('studio.show', [$event, 'pidato']));
-
-        $content = $event->scripts()->where('type', 'pidato')->value('content');
-        $this->assertStringContainsString('PEMATERI 1 — Inovasi Pendidikan', $content);
-        $this->assertStringContainsString('PEMATERI 2 — Masa Depan AI', $content);
-        $this->assertSame(2, substr_count($content, 'VERSI FORMAL'));
-        $this->assertSame(2, substr_count($content, 'VERSI NONFORMAL'));
-    }
-
-    public function test_doa_studio_requires_and_shows_a_religion_selection(): void
-    {
-        $user = User::create(['username' => 'doa-selection', 'password' => 'rahasia123']);
+        $user = User::create(['username' => 'doa-no-religion', 'password' => 'rahasia123']);
         $event = $user->events()->create([
             'name' => 'Seminar',
             'event_date' => '2026-12-01',
@@ -400,36 +352,20 @@ class ExampleTest extends TestCase
         $this->actingAs($user)
             ->get(route('studio.show', [$event, 'doa']))
             ->assertOk()
-            ->assertSee('name="religion"', false)
-            ->assertSee('Pilih agama')
-            ->assertSee('Islam')
-            ->assertSee('Kristen (Protestan)')
-            ->assertSee('Katolik')
-            ->assertSee('Hindu')
-            ->assertSee('Buddha')
-            ->assertSee('Konghucu');
-
-        $this->from(route('studio.show', [$event, 'doa']))
-            ->post(route('studio.generate', [$event, 'doa']))
-            ->assertRedirect(route('studio.show', [$event, 'doa']))
-            ->assertSessionHasErrors('religion');
+            ->assertSee('Naskah doa dibuat otomatis menyesuaikan data acara yang sedang aktif, tanpa perlu memilih agama.')
+            ->assertSee('Buat Naskah dengan AI')
+            ->assertDontSee('name="religion"', false)
+            ->assertDontSee('Pilih agama');
     }
 
-    public function test_ai_doa_prompt_uses_selected_religion_and_requests_long_prayer(): void
+    public function test_doa_generation_uses_local_template_even_when_ai_is_configured(): void
     {
-        config([
-            'services.openrouter.key' => 'test-openrouter-key',
-            'services.openrouter.model' => 'provider/test-model',
-        ]);
-        Http::fake([
-            'https://openrouter.ai/api/v1/chat/completions' => Http::response([
-                'choices' => [['message' => ['content' => 'Naskah doa Kristen yang panjang.']]],
-            ]),
-        ]);
+        config(['services.openrouter.key' => 'test-openrouter-key']);
+        Http::fake();
 
         $user = User::create(['username' => 'doa-ai', 'password' => 'rahasia123']);
         $event = $user->events()->create([
-            'name' => 'Seminar',
+            'name' => 'Seminar Nasional EventFlow',
             'event_date' => '2026-12-01',
             'start_time' => '08:00',
             'duration_minutes' => 180,
@@ -437,20 +373,32 @@ class ExampleTest extends TestCase
         ]);
 
         $this->actingAs($user)
-            ->post(route('studio.generate', [$event, 'doa']), ['religion' => 'kristen'])
+            ->post(route('studio.generate', [$event, 'doa']))
             ->assertRedirect(route('studio.show', [$event, 'doa']));
 
-        Http::assertSent(fn ($request) => $request['max_tokens'] === 3000
-            && str_contains($request['messages'][1]['content'], 'sesuai agama Kristen (Protestan)')
-            && str_contains($request['messages'][1]['content'], '5-7 paragraf')
-            && str_contains($request['messages'][1]['content'], 'Jangan mencampur ajaran'));
+        $script = $event->scripts()->where('type', 'doa')->firstOrFail();
+        $this->assertStringContainsString('TEKS ARAB:'."\n".'اَلسَّلَامُ عَلَيْكُمْ', $script->content);
+        $this->assertStringContainsString('LATIN:'."\n"."Assalāmu'alaikum", $script->content);
+        $this->assertStringContainsString('majelis acara Seminar Nasional EventFlow yang diberkahi ini', $script->content);
+        $this->assertStringContainsString('kelancaran acara Seminar Nasional EventFlow ini', $script->content);
+        $this->assertStringContainsString('majelis Seminar Nasional EventFlow ini', $script->content);
+        $this->assertSame(3, substr_count($script->content, 'Seminar Nasional EventFlow'));
+        $this->assertFalse($script->is_ai);
+        Http::assertNothingSent();
+
+        $this->get(route('studio.show', [$event, 'doa']))
+            ->assertOk()
+            ->assertSee('name="arabic"', false)
+            ->assertSee('name="latin"', false)
+            ->assertSee('name="meaning"', false)
+            ->assertSee('dir="rtl" lang="ar"', false)
+            ->assertSee('dir="ltr" lang="la"', false)
+            ->assertSee('dir="ltr" lang="id"', false);
     }
 
-    public function test_doa_templates_are_long_and_match_each_selected_religion(): void
+    public function test_doa_sections_can_be_saved_and_keep_directional_formatting_in_exports(): void
     {
-        config(['services.openrouter.key' => null]);
-
-        $user = User::create(['username' => 'doa-template', 'password' => 'rahasia123']);
+        $user = User::create(['username' => 'doa-format', 'password' => 'rahasia123']);
         $event = $user->events()->create([
             'name' => 'Seminar',
             'event_date' => '2026-12-01',
@@ -459,24 +407,47 @@ class ExampleTest extends TestCase
             'features' => [],
         ]);
 
-        $expectedOpenings = [
-            'islam' => 'DOA PEMBUKA ACARA — ISLAM',
-            'kristen' => 'DOA PEMBUKA ACARA — KRISTEN',
-            'katolik' => 'DOA PEMBUKA ACARA — KATOLIK',
-            'hindu' => 'DOA PEMBUKA ACARA — HINDU',
-            'buddha' => 'DOA PEMBUKA ACARA — BUDDHA',
-            'konghucu' => 'DOA PEMBUKA ACARA — KONGHUCU',
-        ];
+        $event->scripts()->create([
+            'type' => 'doa',
+            'content' => \App\Models\Script::formatPrayerSections([
+                'arabic' => 'دُعَاءٌ عَرَبِيٌّ',
+                'latin' => 'Doa bertransliterasi.',
+                'meaning' => 'Makna doa.',
+            ]),
+            'version' => 1,
+            'is_ai' => false,
+        ]);
 
-        $this->actingAs($user);
-        foreach ($expectedOpenings as $religion => $opening) {
-            $this->post(route('studio.generate', [$event, 'doa']), ['religion' => $religion])
-                ->assertRedirect(route('studio.show', [$event, 'doa']));
+        $this->actingAs($user)
+            ->put(route('studio.update', [$event, 'doa']), [
+                'arabic' => 'نَصٌّ مُحَدَّثٌ',
+                'latin' => 'Teks Latin diperbarui.',
+                'meaning' => 'Arti diperbarui.',
+            ])
+            ->assertRedirect(route('studio.show', [$event, 'doa']));
 
-            $content = $event->scripts()->where('type', 'doa')->value('content');
-            $this->assertStringContainsString($opening, $content);
-            $this->assertGreaterThan(1000, mb_strlen($content));
-        }
+        $this->assertDatabaseHas('scripts', [
+            'event_id' => $event->id,
+            'type' => 'doa',
+            'content' => "TEKS ARAB:\nنَصٌّ مُحَدَّثٌ\n\nLATIN:\nTeks Latin diperbarui.\n\nARTINYA:\nArti diperbarui.",
+        ]);
+
+        $this->get(route('export.show', $event))
+            ->assertOk()
+            ->assertSee('dir="rtl" lang="ar"', false)
+            ->assertSee('class="prayer-text prayer-text--arabic"', false)
+            ->assertSee('dir="ltr" lang="la"', false)
+            ->assertSee('class="prayer-text prayer-text--meaning"', false);
+
+        $pdfView = view('export.pdf', [
+            'event' => $event,
+            'scripts' => $event->scripts->keyBy('type'),
+            'types' => \App\Models\Script::TYPES,
+            'section' => 'all',
+        ])->render();
+        $this->assertStringContainsString('.prayer-text--arabic{direction:rtl;text-align:right;line-height:2}', $pdfView);
+        $this->assertStringContainsString('dir="rtl" lang="ar"', $pdfView);
+        $this->assertStringContainsString('dir="ltr" lang="la"', $pdfView);
     }
 
     public function test_existing_draft_is_cleaned_in_studio_and_exports_and_pdf_is_a4(): void
