@@ -43,6 +43,17 @@ Atur variabel berikut di **Vercel → Project Settings → Environment Variables
 
 Jalankan `php artisan migrate --force` sekali terhadap database produksi sebelum menggunakan aplikasi, lalu redeploy setelah mengatur Environment Variables. Vercel tidak dapat memakai SQLite lokal sebagai penyimpanan persisten.
 
+### Mengatasi error 500 di Vercel
+Halaman GET seperti `/daftar` dan `/masuk` bisa tampil walau database belum siap, tetapi submit formulir (login/daftar) akan **500** karena POST melakukan query ke tabel `users`. Gejala khas: GET = 200, POST = 500. Penyebab paling umum:
+
+1. **Tabel belum dibuat** — jalankan `php artisan migrate --force` terhadap database produksi (Supabase).
+2. **Kredensial/alamat DB salah atau tanpa SSL** — gunakan `DB_CONNECTION=pgsql` dan `DB_URL` ber-`?sslmode=require` untuk Supabase.
+3. **`APP_KEY` belum di-set** — semua cookie/session akan gagal didekripsi.
+
+Untuk melihat akar error dengan cepat, set `DIAGNOSTIC_TOKEN` di Environment Variables, redeploy, lalu buka `/diagnosa?token=NILAI_TOKEN`. Respons JSON menampilkan status koneksi DB, daftar tabel yang hilang (`users`, `sessions`, `cache`), serta apakah folder storage/compile writable. Endpoint ini stateless dan otomatis 404 bila token kosong.
+
+Alternatif tanpa endpoint: buka **Vercel → Deployments → (deployment aktif) → Functions → Runtime Logs** (atau `Logs` di tab deployment) dan cari `SQLSTATE`/`QueryException`. Pastikan `LOG_CHANNEL=stderr` agar log Laravel muncul di sana. Set `APP_DEBUG=true` sementara untuk stack trace lengkap, lalu kembalikan ke `false` setelah beres.
+
 ### Pengujian
 ```bash
 php artisan test
