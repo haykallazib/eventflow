@@ -128,18 +128,18 @@ class ExampleTest extends TestCase
         ]);
     }
 
-    public function test_ai_script_generation_uses_openrouter_chat_completions(): void
+    public function test_ai_script_generation_uses_a_single_gemini_model(): void
     {
         config([
-            'services.openrouter.key' => 'test-openrouter-key',
-            'services.openrouter.model' => 'provider/test-model',
+            'services.gemini.key' => 'test-gemini-key',
+            'services.gemini.model' => 'gemini-3.5-flash-lite',
         ]);
         $requestOptions = [];
         Http::fake(function ($request, array $options) use (&$requestOptions) {
             $requestOptions = $options;
 
             return Http::response([
-                'choices' => [['message' => ['content' => '**Naskah # sambutan hasil AI.**']]],
+                'candidates' => [['content' => ['parts' => [['text' => '**Naskah # sambutan hasil AI.**']]]]],
             ]);
         });
 
@@ -181,29 +181,26 @@ class ExampleTest extends TestCase
         $this->assertSame(0, $requestOptions['timeout']);
         $this->assertSame(0, $requestOptions['connect_timeout']);
 
-        Http::assertSent(fn ($request) => $request->url() === 'https://openrouter.ai/api/v1/chat/completions'
-            && $request->hasHeader('Authorization', 'Bearer test-openrouter-key')
-            && $request['model'] === 'provider/test-model'
-            && str_contains($request['messages'][1]['content'], 'VERSI FORMAL')
-            && str_contains($request['messages'][1]['content'], 'VERSI NONFORMAL')
-            && str_contains($request['messages'][1]['content'], 'tidak tegang')
-            && str_contains($request['messages'][1]['content'], 'Tulis tepat 2 naskah sambutan')
-            && str_contains($request['messages'][1]['content'], 'PIC: Ketua Panitia')
-            && str_contains($request['messages'][1]['content'], 'PIC: Rektor'));
+        Http::assertSent(fn ($request) => $request->url() === 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent'
+            && $request->hasHeader('x-goog-api-key', 'test-gemini-key')
+            && str_contains($request['contents'][0]['parts'][0]['text'], 'VERSI FORMAL')
+            && str_contains($request['contents'][0]['parts'][0]['text'], 'VERSI NONFORMAL')
+            && str_contains($request['contents'][0]['parts'][0]['text'], 'tidak tegang')
+            && str_contains($request['contents'][0]['parts'][0]['text'], 'Tulis tepat 2 naskah sambutan')
+            && str_contains($request['contents'][0]['parts'][0]['text'], 'PIC: Ketua Panitia')
+            && str_contains($request['contents'][0]['parts'][0]['text'], 'PIC: Rektor'));
+        Http::assertSentCount(1);
     }
 
-    public function test_ai_script_generation_shows_actionable_openrouter_errors(): void
+    public function test_ai_script_generation_shows_actionable_gemini_errors(): void
     {
         config([
-            'services.openrouter.key' => 'test-openrouter-key',
-            'services.openrouter.model' => 'provider/test-model',
+            'services.gemini.key' => 'test-gemini-key',
+            'services.gemini.model' => 'gemini-3.5-flash-lite',
         ]);
-        $requestCount = 0;
-        Http::fake(function ($request, array $options) use (&$requestCount) {
-            $requestCount++;
-
-            return Http::response([], $requestCount === 1 ? 401 : 429);
-        });
+        Http::fake([
+            'https://generativelanguage.googleapis.com/*' => Http::response([], 401),
+        ]);
 
         $user = User::create(['username' => 'panitia-ai-errors', 'password' => 'rahasia123']);
         $event = $user->events()->create([
@@ -216,20 +213,19 @@ class ExampleTest extends TestCase
         $this->actingAs($user);
 
         $this->post(route('studio.generate', [$event, 'sambutan']))
-            ->assertSessionHas('error', 'OpenRouter tidak mengenali kredensial (HTTP 401). Pastikan OPENROUTER_API_KEY berisi API key aktif dari akun OpenRouter, bukan placeholder; setelah mengubah .env jalankan php artisan config:clear dan mulai ulang server.');
-        $this->post(route('studio.generate', [$event, 'sambutan']))
-            ->assertSessionHas('error', 'Kuota/kredit atau batas permintaan OpenRouter tercapai (HTTP 429). Periksa saldo dan batas akun/provider.');
+            ->assertSessionHas('error', 'Gemini tidak mengenali kredensial (HTTP 401). Pastikan GEMINI_API_KEY berisi API key Google AI yang aktif; setelah mengubah .env jalankan php artisan config:clear dan mulai ulang server.');
+        Http::assertSentCount(1);
     }
 
-    public function test_ai_script_generation_shows_sanitized_openrouter_error_details(): void
+    public function test_ai_script_generation_shows_sanitized_gemini_error_details(): void
     {
         config([
-            'services.openrouter.key' => 'test-openrouter-key',
-            'services.openrouter.model' => 'provider/test-model',
+            'services.gemini.key' => 'test-gemini-key',
+            'services.gemini.model' => 'gemini-3.5-flash-lite',
         ]);
         Http::fake([
-            'https://openrouter.ai/api/v1/chat/completions' => Http::response([
-                'error' => ['message' => 'Invalid key: sk-or-v1-do-not-show-this'],
+            'https://generativelanguage.googleapis.com/*' => Http::response([
+                'error' => ['message' => 'Invalid key: AQ.do-not-show-this'],
             ], 401),
         ]);
 
@@ -245,7 +241,7 @@ class ExampleTest extends TestCase
         $this->actingAs($user)
             ->post(route('studio.generate', [$event, 'sambutan']))
             ->assertSessionHas('error', function (string $message): bool {
-                return str_contains($message, 'Pesan OpenRouter: Invalid key: [redacted]')
+                return str_contains($message, 'Pesan Gemini: Invalid key: [redacted]')
                     && ! str_contains($message, 'do-not-show-this');
             });
     }
@@ -253,11 +249,11 @@ class ExampleTest extends TestCase
     public function test_ai_script_generation_explains_connection_timeouts(): void
     {
         config([
-            'services.openrouter.key' => 'test-openrouter-key',
-            'services.openrouter.model' => 'provider/test-model',
+            'services.gemini.key' => 'test-gemini-key',
+            'services.gemini.model' => 'gemini-3.5-flash-lite',
         ]);
         Http::fake([
-            'https://openrouter.ai/api/v1/chat/completions' => Http::failedConnection('Connection timed out'),
+            'https://generativelanguage.googleapis.com/*' => Http::failedConnection('Connection timed out'),
         ]);
 
         $user = User::create(['username' => 'panitia-ai-timeout', 'password' => 'rahasia123']);
@@ -271,12 +267,12 @@ class ExampleTest extends TestCase
 
         $this->actingAs($user)
             ->post(route('studio.generate', [$event, 'sambutan']))
-            ->assertSessionHas('error', 'OpenRouter tidak dapat dijangkau (koneksi timeout). Periksa internet, firewall/proxy, lalu coba lagi; mengganti API key tidak akan mengatasi masalah koneksi.');
+            ->assertSessionHas('error', 'Gemini tidak dapat dijangkau (koneksi timeout). Periksa internet, firewall/proxy, lalu coba lagi; mengganti API key tidak akan mengatasi masalah koneksi.');
     }
 
     public function test_sambutan_template_contains_formal_and_nonformal_versions(): void
     {
-        config(['services.openrouter.key' => null]);
+        config(['services.gemini.key' => null]);
 
         $user = User::create(['username' => 'panitia-template', 'password' => 'rahasia123']);
         $event = $user->events()->create([
@@ -360,7 +356,7 @@ class ExampleTest extends TestCase
 
     public function test_doa_generation_uses_local_template_even_when_ai_is_configured(): void
     {
-        config(['services.openrouter.key' => 'test-openrouter-key']);
+        config(['services.gemini.key' => 'test-gemini-key']);
         Http::fake();
 
         $user = User::create(['username' => 'doa-ai', 'password' => 'rahasia123']);

@@ -62,7 +62,7 @@ class ScriptController extends Controller
     private function generationErrorMessage(Throwable $exception): string
     {
         if ($exception instanceof ConnectionException) {
-            return 'OpenRouter tidak dapat dijangkau (koneksi timeout). Periksa internet, firewall/proxy, lalu coba lagi; mengganti API key tidak akan mengatasi masalah koneksi.';
+            return 'Gemini tidak dapat dijangkau (koneksi timeout). Periksa internet, firewall/proxy, lalu coba lagi; mengganti API key tidak akan mengatasi masalah koneksi.';
         }
 
         if (! $exception instanceof RuntimeException
@@ -71,16 +71,16 @@ class ScriptController extends Controller
         }
 
         $status = (int) $matches[1];
-        $detail = preg_match('/ Pesan OpenRouter: (.+)$/u', $exception->getMessage(), $details)
-            ? ' Pesan OpenRouter: '.$details[1]
+        $detail = preg_match('/ Pesan Gemini: (.+)$/u', $exception->getMessage(), $details)
+            ? ' Pesan Gemini: '.$details[1]
             : '';
 
         return match (true) {
-            $status === 401 => 'OpenRouter tidak mengenali kredensial (HTTP 401). Pastikan OPENROUTER_API_KEY berisi API key aktif dari akun OpenRouter, bukan placeholder; setelah mengubah .env jalankan php artisan config:clear dan mulai ulang server.',
-            $status === 403 => 'OpenRouter menolak akses (HTTP 403). Pastikan akun atau model yang dipilih memiliki izin untuk membuat naskah.',
-            in_array($status, [402, 429], true) => "Kuota/kredit atau batas permintaan OpenRouter tercapai (HTTP {$status}). Periksa saldo dan batas akun/provider.",
-            $status === 400 => 'Permintaan ditolak OpenRouter (HTTP 400). Pastikan OPENROUTER_MODEL sesuai model yang tersedia di akun.',
-            $status >= 500 => "OpenRouter sedang bermasalah (HTTP {$status}). Coba beberapa saat lagi.",
+            $status === 401 => 'Gemini tidak mengenali kredensial (HTTP 401). Pastikan GEMINI_API_KEY berisi API key Google AI yang aktif; setelah mengubah .env jalankan php artisan config:clear dan mulai ulang server.',
+            $status === 403 => 'Gemini menolak akses (HTTP 403). Pastikan API key atau model yang dipilih memiliki izin untuk membuat naskah.',
+            in_array($status, [402, 429], true) => "Kuota atau batas permintaan Gemini tercapai (HTTP {$status}). Periksa kuota API dan batas penggunaan.",
+            $status === 400 => 'Permintaan ditolak Gemini (HTTP 400). Pastikan GEMINI_MODEL tersedia dan mendukung generateContent.',
+            $status >= 500 => "Gemini sedang bermasalah (HTTP {$status}). Coba beberapa saat lagi.",
             default => "Layanan AI menolak permintaan (HTTP {$status}). Periksa konfigurasi dan coba lagi.",
         }.$detail;
     }

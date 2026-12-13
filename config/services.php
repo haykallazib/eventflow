@@ -28,11 +28,10 @@ return [
         'region' => env('AWS_DEFAULT_REGION', 'us-east-1'),
     ],
 
-    'openrouter' => [
-        'key' => env('OPENROUTER_API_KEY'),
-        'model' => env('OPENROUTER_MODEL', 'meta/muse-ember-1.1:free'),
-        'fallback_model' => env('OPENROUTER_FALLBACK_MODEL', 'liquid/lfm-3-1.7b:free'),
-        'url' => env('OPENROUTER_URL', 'https://openrouter.ai/api/v1/chat/completions'),
+    'gemini' => [
+        'key' => env('GEMINI_API_KEY'),
+        'model' => env('GEMINI_MODEL', 'gemini-3.5-flash-lite'),
+        'url' => env('GEMINI_URL', 'https://generativelanguage.googleapis.com/v1beta/models'),
     ],
 
     'slack' => [

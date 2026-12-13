@@ -9,18 +9,14 @@ use Illuminate\Support\Facades\Http;
 use RuntimeException;
 
 /**
- * Membuat naskah (sambutan, MC, doa). Bila OPENROUTER_API_KEY kosong,
+ * Membuat naskah (sambutan, MC, doa). Bila GEMINI_API_KEY kosong,
  * dipakai templat bawaan agar aplikasi tetap dapat dicoba tanpa layanan AI.
  */
 class ScriptGenerator
 {
-    private const DEFAULT_PRIMARY_MODEL = 'nvidia/nemotron-3.5-super-vl:free';
-
-    private const DEFAULT_SECONDARY_MODEL = 'liquid/lfm-3-1.7b:free';
-
     public function usesAi(): bool
     {
-        return filled(config('services.openrouter.key'));
+        return filled(config('services.gemini.key'));
     }
 
     public function generate(Event $event, string $type): string
@@ -39,93 +35,42 @@ class ScriptGenerator
         return Script::cleanDraftContent($content);
     }
 
-    /**
-     * @return array<int, string>
-     */
-    private function modelsToTry(): array
-    {
-        $configuredPrimary = config('services.openrouter.model');
-        $configuredFallback = config('services.openrouter.fallback_model');
-
-        $candidates = [
-            filled($configuredPrimary) ? trim((string) $configuredPrimary) : self::DEFAULT_PRIMARY_MODEL,
-            filled($configuredFallback) ? trim((string) $configuredFallback) : self::DEFAULT_SECONDARY_MODEL,
-            self::DEFAULT_PRIMARY_MODEL,
-            self::DEFAULT_SECONDARY_MODEL,
-        ];
-
-        $unique = [];
-        foreach ($candidates as $model) {
-            if ($model !== '' && ! in_array($model, $unique, true)) {
-                $unique[] = $model;
-            }
-        }
-
-        return $unique;
-    }
-
     private function callAi(Event $event, string $type): string
     {
-        $models = $this->modelsToTry();
-        if ($models === []) {
-            throw new RuntimeException('Model OpenRouter belum diatur.');
-        }
-
-        $apiKey = trim((string) config('services.openrouter.key'));
-        $url = config('services.openrouter.url');
+        $model = trim((string) config('services.gemini.model', 'gemini-3.5-flash-lite'));
+        $apiKey = trim((string) config('services.gemini.key'));
+        $url = rtrim((string) config('services.gemini.url'), '/').'/'.$model.':generateContent';
         $prompt = $this->prompt($event, $type);
-        $maxTokens = 6000;
+        $response = Http::timeout(0)
+            ->connectTimeout(0)
+            ->withHeaders(['x-goog-api-key' => $apiKey])
+            ->post($url, [
+                'systemInstruction' => [
+                    'parts' => [[
+                        'text' => 'Anda penulis naskah acara berbahasa Indonesia yang jelas dan sopan. '
+                            .'Ikuti gaya yang diminta untuk setiap bagian dan tulis hanya naskah, tanpa pengantar atau penutup di luar naskah.',
+                    ]],
+                ],
+                'contents' => [
+                    ['role' => 'user', 'parts' => [['text' => $prompt]]],
+                ],
+                'generationConfig' => ['maxOutputTokens' => 6000],
+            ]);
 
-        $lastException = null;
-        $totalModels = count($models);
-
-        foreach ($models as $index => $model) {
-            $response = Http::timeout(0)
-                ->connectTimeout(0)
-                ->withHeaders([
-                    'Authorization' => 'Bearer '.$apiKey,
-                ])
-                ->post($url, [
-                    'model' => $model,
-                    'max_tokens' => $maxTokens,
-                    'messages' => [
-                        [
-                            'role' => 'system',
-                            'content' => 'Anda penulis naskah acara berbahasa Indonesia yang jelas dan sopan. '
-                                .'Ikuti gaya yang diminta untuk setiap bagian dan tulis hanya naskah, tanpa pengantar atau penutup di luar naskah.',
-                        ],
-                        ['role' => 'user', 'content' => $prompt],
-                    ],
-                ]);
-
-            if ($response->failed()) {
-                $lastException = $this->buildHttpException($response, $model);
-                $status = $response->status();
-
-                // Coba model berikutnya jika rate limit / provider error (429) atau model tidak tersedia (404)
-                $hasNextModel = $index < ($totalModels - 1);
-                if ($hasNextModel && in_array($status, [404, 408, 429, 500, 502, 503, 504], true)) {
-                    usleep(500000);
-                    continue;
-                }
-
-                throw $lastException;
-            }
-
-            $text = trim((string) data_get($response->json(), 'choices.0.message.content', ''));
-            if ($text === '') {
-                $lastException = new RuntimeException("Layanan AI ({$model}) mengembalikan naskah kosong.");
-                if ($index < ($totalModels - 1)) {
-                    usleep(500000);
-                    continue;
-                }
-                throw $lastException;
-            }
-
-            return $text;
+        if ($response->failed()) {
+            throw $this->buildHttpException($response, $model);
         }
 
-        throw $lastException ?? new RuntimeException('Layanan AI gagal memproses permintaan.');
+        $parts = data_get($response->json(), 'candidates.0.content.parts', []);
+        $text = is_array($parts)
+            ? trim(implode("\n", array_filter(array_column($parts, 'text'), 'is_string')))
+            : '';
+
+        if ($text === '') {
+            throw new RuntimeException("Layanan AI ({$model}) mengembalikan naskah kosong.");
+        }
+
+        return $text;
     }
 
     private function buildHttpException(Response $response, string $model): RuntimeException
@@ -133,11 +78,11 @@ class ScriptGenerator
         $providerMessage = data_get($response->json(), 'error.message');
         if (is_string($providerMessage)) {
             $providerMessage = preg_replace('/[\x00-\x1F\x7F]+/u', ' ', $providerMessage) ?? '';
-            $providerMessage = preg_replace('/(?:sk-or-v1-|Bearer\s+)[A-Za-z0-9._~+\/=-]+/i', '[redacted]', $providerMessage) ?? '';
+            $providerMessage = preg_replace('/(?:AQ\.|AIza|Bearer\s+)[A-Za-z0-9._~+\/=-]+/i', '[redacted]', $providerMessage) ?? '';
             $providerMessage = mb_substr(trim($providerMessage), 0, 240);
         }
 
-        $detail = filled($providerMessage) ? ' Pesan OpenRouter: '.$providerMessage : '';
+        $detail = filled($providerMessage) ? ' Pesan Gemini: '.$providerMessage : '';
 
         return new RuntimeException("Layanan AI tidak merespons ({$response->status()}) pada model {$model}.".$detail);
     }
