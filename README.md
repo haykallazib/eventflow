@@ -21,7 +21,7 @@ Dibuat di atas Laravel 13 (PHP 8.3+). Bagian yang ditambahkan ke kerangka Larave
 ## Menjalankan
 
 ```bash
-composer install            # termasuk barryvdh/laravel-dompdf untuk PDF
+composer install            # termasuk mPDF untuk ekspor PDF dengan dukungan teks Arab
 cp .env.example .env
 php artisan key:generate
 touch database/database.sqlite   # DB_CONNECTION=sqlite (bawaan); atau atur MySQL di .env

@@ -435,6 +435,12 @@ class ExampleTest extends TestCase
             ->assertSee('dir="ltr" lang="la"', false)
             ->assertSee('class="prayer-text prayer-text--meaning"', false);
 
+        $pdfResponse = $this->get(route('export.pdf.section', [$event, 'doa']))
+            ->assertOk()
+            ->assertHeader('content-type', 'application/pdf')
+            ->assertDownload('seminar-doa.pdf');
+        $this->assertStringStartsWith('%PDF-', $pdfResponse->streamedContent());
+
         $pdfView = view('export.pdf', [
             'event' => $event,
             'scripts' => $event->scripts->keyBy('type'),

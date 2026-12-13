@@ -4,9 +4,11 @@ namespace App\Http\Controllers;
 
 use App\Models\Event;
 use App\Models\Script;
-use Barryvdh\DomPDF\Facade\Pdf;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
+use Mpdf\Mpdf;
+use Mpdf\Output\Destination;
 
 class ExportController extends Controller
 {
@@ -35,8 +37,24 @@ class ExportController extends Controller
             $filename = $filename->append('-'.$section);
         }
 
-        return Pdf::loadView('export.pdf', $data)->setPaper('a4')
-            ->download($filename->append('.pdf')->toString());
+        $tempDir = storage_path('app/mpdf');
+        File::ensureDirectoryExists($tempDir);
+
+        $pdf = new Mpdf([
+            'mode' => 'utf-8',
+            'format' => 'A4',
+            'default_font' => 'dejavusans',
+            'autoScriptToLang' => true,
+            'autoLangToFont' => true,
+            'tempDir' => $tempDir,
+        ]);
+        $pdf->WriteHTML(view('export.pdf', $data)->render());
+
+        return response()->streamDownload(
+            static fn () => print $pdf->Output('', Destination::STRING_RETURN),
+            $filename->append('.pdf')->toString(),
+            ['Content-Type' => 'application/pdf'],
+        );
     }
 
     private function data(Event $event): array
