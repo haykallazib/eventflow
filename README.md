@@ -41,7 +41,12 @@ Deploy menggunakan container FrankenPHP dari `Dockerfile`; `Caddyfile` mengarahk
 
 Atur variabel berikut di **Vercel → Project Settings → Environment Variables** untuk Production (dan Preview bila digunakan): `APP_KEY`, `APP_ENV=production`, `APP_DEBUG=false`, `APP_URL`, koneksi database persisten (`DB_CONNECTION` serta `DB_URL` atau `DB_HOST`/`DB_PORT`/`DB_DATABASE`/`DB_USERNAME`/`DB_PASSWORD`), `SESSION_DRIVER=database`, `CACHE_STORE=database`, dan `LOG_CHANNEL=stderr`. Tambahkan `GEMINI_API_KEY` hanya bila fitur AI digunakan. Jangan menaruh nilai rahasia di `vercel.json` atau commit `.env`.
 
-Jalankan `php artisan migrate --force` sekali terhadap database produksi sebelum menggunakan aplikasi, lalu redeploy setelah mengatur Environment Variables. Vercel tidak dapat memakai SQLite lokal sebagai penyimpanan persisten.
+Jalankan migrasi dengan salah satu cara berikut:
+
+1. Set `RUN_MIGRATIONS=true` pada Environment Variables Vercel, redeploy, lalu kembalikan ke `false` setelah deployment berhasil.
+2. Atau jalankan `php artisan migrate --force` secara lokal dengan Environment Variables yang diarahkan ke database produksi.
+
+Container akan menjalankan `config:clear`, migrasi bila `RUN_MIGRATIONS=true`, lalu `optimize` saat startup. Kembalikan `RUN_MIGRATIONS=false` agar migrasi tidak dijalankan berulang kali. Vercel tidak dapat memakai SQLite lokal sebagai penyimpanan persisten.
 
 Jika project Vercel sebelumnya memakai preset framework lain, ubah **Framework Preset** ke **Container** pada pengaturan project, lalu redeploy.
 
@@ -51,6 +56,20 @@ Halaman GET seperti `/daftar` dan `/masuk` bisa tampil walau database belum siap
 1. **Tabel belum dibuat** — jalankan `php artisan migrate --force` terhadap database produksi (Supabase).
 2. **Kredensial/alamat DB salah atau tanpa SSL** — gunakan `DB_CONNECTION=pgsql` dan `DB_URL` ber-`?sslmode=require` untuk Supabase.
 3. **`APP_KEY` belum di-set** — semua cookie/session akan gagal didekripsi.
+
+Untuk database Aiven PostgreSQL, gunakan driver PostgreSQL dan jangan mencampurkan nilai MySQL/PostgreSQL:
+
+```env
+DB_CONNECTION=pgsql
+DB_URL=postgresql://USER:PASSWORD@HOST:10128/defaultdb?sslmode=require
+DB_SSLMODE=require
+RUN_MIGRATIONS=true
+SESSION_DRIVER=database
+CACHE_STORE=database
+LOG_CHANNEL=stderr
+```
+
+Jika menggunakan variabel terpisah, pastikan `DB_PORT=10128`, `DB_DATABASE=defaultdb`, dan `DB_USERNAME`/`DB_PASSWORD` berasal dari kredensial Aiven. Gunakan nama host publik dari Service URI Aiven, bukan nama host internal.
 
 Untuk melihat akar error dengan cepat, set `DIAGNOSTIC_TOKEN` di Environment Variables, redeploy, lalu buka `/diagnosa?token=NILAI_TOKEN`. Respons JSON menampilkan status koneksi DB, daftar tabel yang hilang (`users`, `sessions`, `cache`), serta apakah folder storage/compile writable. Endpoint ini stateless dan otomatis 404 bila token kosong.
 
