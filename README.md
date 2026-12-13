@@ -37,11 +37,13 @@ Isi `GEMINI_API_KEY` di `.env` untuk memakai layanan AI. Aplikasi menggunakan sa
 Naskah doa selalu dibuat dari templat lokal dengan nama acara aktif, tanpa memanggil layanan AI atau memerlukan pilihan agama.
 
 ### Deploy ke Vercel
-`vercel.json` menyajikan file statis yang tersedia, lalu meneruskan semua URL aplikasi (mis. `/daftar`, `/masuk`, dan `/acara/...`) ke Laravel melalui `api/index.php`. File `.env` dan database SQLite lokal tidak dikirim dalam deployment.
+Deploy menggunakan container FrankenPHP dari `Dockerfile`; `Caddyfile` mengarahkan permintaan ke Laravel dan `vercel.json` meneruskan semua URL ke service tersebut. Asset Vite dibangun di dalam image. File `.env` dan database SQLite lokal tidak dikirim dalam deployment.
 
 Atur variabel berikut di **Vercel → Project Settings → Environment Variables** untuk Production (dan Preview bila digunakan): `APP_KEY`, `APP_ENV=production`, `APP_DEBUG=false`, `APP_URL`, koneksi database persisten (`DB_CONNECTION` serta `DB_URL` atau `DB_HOST`/`DB_PORT`/`DB_DATABASE`/`DB_USERNAME`/`DB_PASSWORD`), `SESSION_DRIVER=database`, `CACHE_STORE=database`, dan `LOG_CHANNEL=stderr`. Tambahkan `GEMINI_API_KEY` hanya bila fitur AI digunakan. Jangan menaruh nilai rahasia di `vercel.json` atau commit `.env`.
 
 Jalankan `php artisan migrate --force` sekali terhadap database produksi sebelum menggunakan aplikasi, lalu redeploy setelah mengatur Environment Variables. Vercel tidak dapat memakai SQLite lokal sebagai penyimpanan persisten.
+
+Jika project Vercel sebelumnya memakai preset framework lain, ubah **Framework Preset** ke **Container** pada pengaturan project, lalu redeploy.
 
 ### Mengatasi error 500 di Vercel
 Halaman GET seperti `/daftar` dan `/masuk` bisa tampil walau database belum siap, tetapi submit formulir (login/daftar) akan **500** karena POST melakukan query ke tabel `users`. Gejala khas: GET = 200, POST = 500. Penyebab paling umum:
